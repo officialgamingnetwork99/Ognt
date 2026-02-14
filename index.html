@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OGN LIVE | PRO TOURNAMENT ENGINE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #00d4ff; 
+            --bg: #050a12;
+            --card-bg: #0d1625;
+            --accent-red: #ff0040;
+            --text-white: #ffffff;
+            --gold: #ffcc00;
+        }
+
+        * { box-sizing: border-box; font-family: 'Rajdhani', sans-serif; margin: 0; padding: 0; }
+        body { background-color: var(--bg); color: var(--text-white); overflow-x: hidden; padding-bottom: 60px; }
+
+        /* Live Pulse Indicator */
+        .live-status { display: flex; align-items: center; justify-content: center; gap: 8px; color: #00ff00; font-family: 'Orbitron'; font-size: 0.8rem; margin-bottom: 10px; }
+        .pulse { width: 10px; height: 10px; background: #00ff00; border-radius: 50%; box-shadow: 0 0 10px #00ff00; animation: blink 1.5s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+        .nav-bar { background: #000; display: flex; justify-content: center; padding: 15px; border-bottom: 2px solid var(--primary); position: sticky; top: 0; z-index: 1000; }
+        .nav-btn { background: transparent; border: 1px solid var(--primary); color: var(--primary); padding: 10px 20px; margin: 0 5px; cursor: pointer; font-family: 'Orbitron'; transition: 0.3s; font-size: 0.8rem; }
+        .nav-btn.active { background: var(--primary); color: #000; font-weight: bold; box-shadow: 0 0 15px var(--primary); }
+
+        .page { display: none; padding: 20px; animation: fadeIn 0.4s ease; }
+        .page.active { display: block; }
+
+        .table-container { width: 100%; max-width: 1000px; margin: auto; background: var(--card-bg); border-radius: 10px; border: 1px solid #1e2d44; overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #16243a; color: var(--primary); padding: 15px; font-family: 'Orbitron'; text-transform: uppercase; border-bottom: 2px solid var(--primary); }
+        td { padding: 15px; border-bottom: 1px solid #1a2638; text-align: center; font-size: 1.1rem; }
+        
+        .rank-1 { color: var(--gold); font-size: 1.5rem; text-shadow: 0 0 5px var(--gold); }
+        .team-row:hover { background: rgba(0, 212, 255, 0.05); }
+
+        /* Admin Controls */
+        .admin-card { background: #16243a; padding: 20px; border-radius: 10px; margin-bottom: 20px; border-left: 5px solid var(--primary); }
+        .input-group { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+        input { background: #050a12; border: 1px solid #333; color: white; padding: 8px; border-radius: 4px; outline: none; }
+        input:focus { border-color: var(--primary); }
+        .save-btn { background: #28a745; color: white; padding: 15px 40px; border: none; cursor: pointer; font-weight: bold; font-family: 'Orbitron'; border-radius: 5px; margin: 20px auto; display: block; }
+
+        /* Footer Branding */
+        .running-footer { position: fixed; bottom: 0; width: 100%; background: var(--accent-red); color: white; white-space: nowrap; overflow: hidden; padding: 12px 0; border-top: 2px solid #fff; z-index: 2000; }
+        .footer-text { display: inline-block; animation: scrollText 25s linear infinite; font-family: 'Orbitron'; font-weight: bold; }
+
+        @keyframes scrollText { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="nav-bar">
+    <button class="nav-btn active" onclick="showPage('live-ranking')">RANKING</button>
+    <button class="nav-btn" onclick="showPage('player-stats')">PLAYERS</button>
+    <button class="nav-btn" onclick="showPage('mvp-page')">MVP/TEAM</button>
+    <button class="nav-btn" onclick="showPage('admin-panel')">ADMIN</button>
+</div>
+
+<div id="live-ranking" class="page active">
+    <div class="live-status"><div class="pulse"></div> LIVE OGN DATA STREAM</div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr><th>#</th><th>TEAM</th><th>KILLS</th><th>PTS</th><th>TOTAL</th></tr>
+            </thead>
+            <tbody id="ranking-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="player-stats" class="page">
+    <h2 style="text-align:center; color:var(--primary); font-family:'Orbitron'; margin-bottom:20px;">TOP FRAGGERS (1-48)</h2>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr><th>SEQ</th><th>PLAYER</th><th>TEAM</th><th>KILLS</th></tr>
+            </thead>
+            <tbody id="player-ranking-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="mvp-page" class="page">
+    <div style="display:flex; justify-content:center; gap:20px; flex-wrap:wrap;">
+        <div class="admin-card" style="width:300px; text-align:center;">
+            <h3 style="color:var(--primary); font-family:'Orbitron';">MVP PLAYER</h3>
+            <h1 id="mvp-name" style="margin:10px 0;">--</h1>
+            <p id="mvp-kills" style="font-size:2rem; color:var(--gold);">0</p>
+            <small>KILLS</small>
+        </div>
+        <div class="admin-card" style="width:300px; text-align:center;">
+            <h3 style="color:var(--primary); font-family:'Orbitron';">CHAMPION TEAM</h3>
+            <h1 id="top-team-name" style="margin:10px 0;">--</h1>
+            <p id="top-team-score" style="font-size:2rem; color:var(--gold);">0</p>
+            <small>POINTS</small>
+        </div>
+    </div>
+</div>
+
+<div id="admin-panel" class="page">
+    <div id="admin-login" style="text-align:center; margin-top:50px;">
+        <input type="password" id="admin-pass" placeholder="PASSWORD" style="padding:15px; width:250px; text-align:center;">
+        <button class="nav-btn" onclick="checkAuth()">UNLOCK</button>
+    </div>
+    <div id="admin-content" style="display:none;">
+        <div id="admin-forms"></div>
+        <button class="save-btn" onclick="saveToFirebase()">PUSH DATA TO LIVE SITE</button>
+    </div>
+</div>
+
+<div class="running-footer">
+    <div class="footer-text">GENERATED BY OGN • LIVE ESPORTS SYSTEM • POWERED BY FIREBASE • TOTAL TRACKING: 12 TEAMS / 48 PLAYERS • OGN DOMINATION • </div>
+</div>
+
+<script>
+    // FIREBASE CONFIGURATION
+    const firebaseConfig = {
+        apiKey: "AIzaSyBIZPQ7MaeICtuavnMOnezjE2PJHfbB-5s",
+        authDomain: "ognlive-6cc2f.firebaseapp.com",
+        databaseURL: "https://ognlive-6cc2f-default-rtdb.firebaseio.com", // YOUR LINK
+        projectId: "ognlive-6cc2f",
+        storageBucket: "ognlive-6cc2f.firebasestorage.app",
+        messagingSenderId: "683274654276",
+        appId: "1:683274654276:web:d2e9502807585cf880e211"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let tournamentData = Array.from({length: 12}, (_, i) => ({
+        teamName: `Team ${i+1}`,
+        gamePoints: 0,
+        players: Array.from({length: 4}, (_, pi) => ({ name: `P${pi+1}`, kills: 0 }))
+    }));
+
+    // LIVE SYNC: Updates every time database changes
+    db.ref('ogn_tournament').on('value', (snapshot) => {
+        const data = snapshot.val();
+        if(data) {
+            tournamentData = data;
+            renderAll();
+        }
+    });
+
+    function showPage(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    function checkAuth() {
+        if(document.getElementById('admin-pass').value === "@1250209") {
+            document.getElementById('admin-login').style.display = 'none';
+            document.getElementById('admin-content').style.display = 'block';
+            renderAdmin();
+        } else { alert("ACCESS DENIED"); }
+    }
+
+    function renderAdmin() {
+        const container = document.getElementById('admin-forms');
+        container.innerHTML = tournamentData.map((team, tIdx) => `
+            <div class="admin-card">
+                <div class="input-group">
+                    <input type="text" value="${team.teamName}" onchange="updateData(${tIdx}, null, 'team', this.value)" style="width:200px; font-weight:bold; color:var(--primary)">
+                    <input type="number" value="${team.gamePoints}" onchange="updateData(${tIdx}, null, 'pts', this.value)" placeholder="Game Pts">
+                </div>
+                <div class="input-group">
+                    ${team.players.map((p, pIdx) => `
+                        <input type="text" value="${p.name}" onchange="updateData(${tIdx}, ${pIdx}, 'pName', this.value)" style="width:80px">
+                        <input type="number" value="${p.kills}" onchange="updateData(${tIdx}, ${pIdx}, 'pKills', this.value)" style="width:50px">
+                    `).join('')}
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function updateData(tIdx, pIdx, field, val) {
+        if(field === 'team') tournamentData[tIdx].teamName = val;
+        if(field === 'pts') tournamentData[tIdx].gamePoints = parseInt(val) || 0;
+        if(field === 'pName') tournamentData[tIdx].players[pIdx].name = val;
+        if(field === 'pKills') tournamentData[tIdx].players[pIdx].kills = parseInt(val) || 0;
+    }
+
+    function saveToFirebase() {
+        db.ref('ogn_tournament').set(tournamentData)
+        .then(() => alert("DATABASE UPDATED SUCCESSFULLY"))
+        .catch(e => alert("Error: " + e.message));
+    }
+
+    function renderAll() {
+        const processedTeams = tournamentData.map(team => {
+            const kills = team.players.reduce((s, p) => s + p.kills, 0);
+            return { ...team, kills, total: kills + team.gamePoints };
+        }).sort((a, b) => b.total - a.total);
+
+        // Ranking Table
+        document.getElementById('ranking-body').innerHTML = processedTeams.map((t, i) => `
+            <tr class="team-row">
+                <td class="rank-${i+1}">${i+1}</td>
+                <td style="text-align:left; font-weight:bold;">${t.teamName}</td>
+                <td>${t.kills}</td>
+                <td>${t.gamePoints}</td>
+                <td style="color:var(--primary); font-weight:bold;">${t.total}</td>
+            </tr>
+        `).join('');
+
+        // MVP & Best Team
+        document.getElementById('top-team-name').innerText = processedTeams[0].teamName;
+        document.getElementById('top-team-score').innerText = processedTeams[0].total;
+
+        // Player Stats
+        let players = [];
+        tournamentData.forEach(t => t.players.forEach(p => players.push({...p, team: t.teamName})));
+        players.sort((a, b) => b.kills - a.kills);
+
+        document.getElementById('player-ranking-body').innerHTML = players.map((p, i) => `
+            <tr><td>#${i+1}</td><td style="color:var(--primary)">${p.name}</td><td>${p.team}</td><td>${p.kills}</td></tr>
+        `).join('');
+
+        document.getElementById('mvp-name').innerText = players[0].name;
+        document.getElementById('mvp-kills').innerText = players[0].kills;
+    }
+</script>
+</body>
+</html>
